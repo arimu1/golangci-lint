@@ -251,6 +251,10 @@ func (l Linter) Run(pass *analysis.Pass) ([]*goanalysis.Issue, error) {
 	return issues, nil
 }
 
+// getRemovalRange calculates the removal range for an unused directive.
+// If the comment is a standalone line (only whitespace before and after on the line),
+// it expands the range to remove the entire line (including leading whitespace and trailing newline/EOF).
+// Returns 0-based byte offsets cast to token.Pos as expected by analysis.SuggestedFixes in nolintlint.
 func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte) (token.Pos, token.Pos) {
 	pos := pass.Fset.Position(comment.Pos())
 	end := pass.Fset.Position(comment.End())
@@ -337,5 +341,5 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 		return lineStartPos, nextLineStartPos
 	}
 
-	return lineStartPos, endPos
+	return token.Pos(lineStartOffset), token.Pos(endCheckOffset)
 }
