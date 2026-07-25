@@ -283,13 +283,18 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 	}
 
 	// Check leading whitespace
-	isLeadingWhitespace := true
-	if commentPosOffset > lineStartOffset {
-		for _, b := range fileBytes[lineStartOffset:commentPosOffset] {
-			if b != ' ' && b != '\t' {
-				isLeadingWhitespace = false
-				break
+	isLeadingWhitespace := pos.Column == 1
+	if pos.Column > 1 {
+		if commentPosOffset > lineStartOffset {
+			isLeadingWhitespace = true
+			for _, b := range fileBytes[lineStartOffset:commentPosOffset] {
+				if b != ' ' && b != '\t' {
+					isLeadingWhitespace = false
+					break
+				}
 			}
+		} else {
+			isLeadingWhitespace = false
 		}
 	}
 
@@ -304,6 +309,10 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 		if off := f.Offset(nextLineStartPos); off >= 0 && off <= len(fileBytes) {
 			endCheckOffset = off
 		}
+	}
+
+	if commentEndOffset > endCheckOffset {
+		return startPos, endPos
 	}
 
 	// Check trailing whitespace
@@ -325,8 +334,8 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 	}
 
 	if line < f.LineCount() && nextLineStartPos != token.NoPos {
-		return token.Pos(lineStartOffset), token.Pos(f.Offset(nextLineStartPos))
+		return lineStartPos, nextLineStartPos
 	}
 
-	return token.Pos(lineStartOffset), token.Pos(commentEndOffset)
+	return lineStartPos, endPos
 }
