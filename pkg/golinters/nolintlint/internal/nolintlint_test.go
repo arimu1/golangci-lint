@@ -236,7 +236,7 @@ func foo() {
 				SuggestedFixes: []analysis.SuggestedFix{{
 					TextEdits: []analysis.TextEdit{{
 						Pos: 13,
-						End: 32,
+						End: 33,
 					}},
 				}},
 				ExpectNoLint:         true,
@@ -268,6 +268,29 @@ func foo() {
 					ExpectedNoLintLinter: "linter2",
 				},
 			},
+		},
+		{
+			desc:  "inline nolint comment only removes comment range",
+			needs: NeedsUnused,
+			contents: `package bar
+
+func foo() {
+  bad() //nolint:somelinter
+}
+`,
+			expected: []*result.Issue{{
+				FromLinter: "nolintlint",
+				Text:       "directive `//nolint:somelinter` is unused for linter \"somelinter\"",
+				Pos:        token.Position{Filename: "testing.go", Offset: 34, Line: 4, Column: 9},
+				SuggestedFixes: []analysis.SuggestedFix{{
+					TextEdits: []analysis.TextEdit{{
+						Pos: 34,
+						End: 53,
+					}},
+				}},
+				ExpectNoLint:         true,
+				ExpectedNoLintLinter: "somelinter",
+			}},
 		},
 	}
 

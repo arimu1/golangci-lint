@@ -254,11 +254,16 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 	endPos := token.Pos(end.Offset)
 
 	f := pass.Fset.File(comment.Pos())
-	if f == nil || len(fileBytes) == 0 {
+	if f == nil {
 		return startPos, endPos
 	}
 
+	// Single-line comment check
 	line := f.Line(comment.Pos())
+	if line != f.Line(comment.End()) {
+		return startPos, endPos
+	}
+
 	lineStartPos := f.LineStart(line)
 	lineStartOffset := f.Offset(lineStartPos)
 	commentPosOffset := f.Offset(comment.Pos())
@@ -269,15 +274,16 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 	if line < f.LineCount() {
 		nextLineStartPos = f.LineStart(line + 1)
 		nextLineStartOffset = f.Offset(nextLineStartPos)
+	} else {
+		nextLineStartOffset = len(fileBytes)
 	}
 
-	// Validate all offsets against fileBytes
-	if lineStartOffset >= 0 &&
+	if len(fileBytes) > 0 &&
+		lineStartOffset >= 0 &&
 		lineStartOffset <= commentPosOffset &&
 		commentPosOffset <= commentEndOffset &&
 		commentEndOffset <= len(fileBytes) {
 
-		// Check if everything before comment on this line is whitespace
 		isLeadingWhitespace := true
 		for _, b := range fileBytes[lineStartOffset:commentPosOffset] {
 			if b != ' ' && b != '\t' {
@@ -286,7 +292,6 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 			}
 		}
 
-		// Check if everything after comment on this line up to newline is whitespace
 		isTrailingWhitespace := true
 		endCheckOffset := nextLineStartOffset
 		if endCheckOffset == 0 || endCheckOffset > len(fileBytes) {
@@ -304,9 +309,17 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 			}
 		}
 
-		if isLeadingWhitespace && isTrailingWhitespace && nextLineStartPos != token.NoPos {
+		if isLeadingWhitespace && isTrailingWhitespace {
+			if line < f.LineCount() && nextLineStartPos != token.NoPos {
+				return token.Pos(lineStartOffset), token.Pos(nextLineStartOffset)
+			}
+			return token.Pos(lineStartOffset), token.Pos(commentEndOffset)
+		}
+	} else if pos.Column == 1 {
+		if line < f.LineCount() && nextLineStartPos != token.NoPos {
 			return token.Pos(lineStartOffset), token.Pos(nextLineStartOffset)
 		}
+		return token.Pos(lineStartOffset), token.Pos(commentEndOffset)
 	}
 
 	return startPos, endPos
