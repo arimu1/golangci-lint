@@ -68,7 +68,12 @@ func (l Linter) Run(pass *analysis.Pass) ([]*goanalysis.Issue, error) {
 			if b, ok := fileBytesMap[filePath]; ok {
 				fileBytes = b
 			} else {
-				b, _ := os.ReadFile(filePath)
+				b, err := os.ReadFile(filePath)
+				if err != nil {
+					if f := pass.Fset.File(file.Pos()); f != nil {
+						b, _ = os.ReadFile(f.Name())
+					}
+				}
 				fileBytesMap[filePath] = b
 				fileBytes = b
 			}
@@ -269,58 +274,59 @@ func getRemovalRange(pass *analysis.Pass, comment *ast.Comment, fileBytes []byte
 	commentPosOffset := f.Offset(comment.Pos())
 	commentEndOffset := f.Offset(comment.End())
 
-	var nextLineStartPos token.Pos
-	var nextLineStartOffset int
-	if line < f.LineCount() {
-		nextLineStartPos = f.LineStart(line + 1)
-		nextLineStartOffset = f.Offset(nextLineStartPos)
-	} else {
-		nextLineStartOffset = len(fileBytes)
+	if len(fileBytes) == 0 ||
+		lineStartOffset < 0 ||
+		commentPosOffset < lineStartOffset ||
+		commentEndOffset < commentPosOffset ||
+		commentEndOffset > len(fileBytes) {
+		return startPos, endPos
 	}
 
-	if len(fileBytes) > 0 &&
-		lineStartOffset >= 0 &&
-		lineStartOffset <= commentPosOffset &&
-		commentPosOffset <= commentEndOffset &&
-		commentEndOffset <= len(fileBytes) {
-
-		isLeadingWhitespace := true
+	// Check leading whitespace
+	isLeadingWhitespace := true
+	if commentPosOffset > lineStartOffset {
 		for _, b := range fileBytes[lineStartOffset:commentPosOffset] {
 			if b != ' ' && b != '\t' {
 				isLeadingWhitespace = false
 				break
 			}
 		}
-
-		isTrailingWhitespace := true
-		endCheckOffset := nextLineStartOffset
-		if endCheckOffset == 0 || endCheckOffset > len(fileBytes) {
-			endCheckOffset = len(fileBytes)
-		}
-		if commentEndOffset <= endCheckOffset {
-			for _, b := range fileBytes[commentEndOffset:endCheckOffset] {
-				if b == '\n' {
-					break
-				}
-				if b != ' ' && b != '\t' && b != '\r' {
-					isTrailingWhitespace = false
-					break
-				}
-			}
-		}
-
-		if isLeadingWhitespace && isTrailingWhitespace {
-			if line < f.LineCount() && nextLineStartPos != token.NoPos {
-				return token.Pos(lineStartOffset), token.Pos(nextLineStartOffset)
-			}
-			return token.Pos(lineStartOffset), token.Pos(commentEndOffset)
-		}
-	} else if pos.Column == 1 {
-		if line < f.LineCount() && nextLineStartPos != token.NoPos {
-			return token.Pos(lineStartOffset), token.Pos(nextLineStartOffset)
-		}
-		return token.Pos(lineStartOffset), token.Pos(commentEndOffset)
 	}
 
-	return startPos, endPos
+	if !isLeadingWhitespace {
+		return startPos, endPos
+	}
+
+	var nextLineStartPos token.Pos
+	endCheckOffset := len(fileBytes)
+	if line < f.LineCount() {
+		nextLineStartPos = f.LineStart(line + 1)
+		if off := f.Offset(nextLineStartPos); off >= 0 && off <= len(fileBytes) {
+			endCheckOffset = off
+		}
+	}
+
+	// Check trailing whitespace
+	isTrailingWhitespace := true
+	if commentEndOffset <= endCheckOffset {
+		for _, b := range fileBytes[commentEndOffset:endCheckOffset] {
+			if b == '\n' {
+				break
+			}
+			if b != ' ' && b != '\t' && b != '\r' {
+				isTrailingWhitespace = false
+				break
+			}
+		}
+	}
+
+	if !isTrailingWhitespace {
+		return startPos, endPos
+	}
+
+	if line < f.LineCount() && nextLineStartPos != token.NoPos {
+		return token.Pos(lineStartOffset), token.Pos(f.Offset(nextLineStartPos))
+	}
+
+	return token.Pos(lineStartOffset), token.Pos(commentEndOffset)
 }

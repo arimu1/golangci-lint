@@ -236,7 +236,7 @@ func foo() {
 				SuggestedFixes: []analysis.SuggestedFix{{
 					TextEdits: []analysis.TextEdit{{
 						Pos: 13,
-						End: 33,
+						End: 32,
 					}},
 				}},
 				ExpectNoLint:         true,
